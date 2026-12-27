@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms is enabled only for NotifyIcon (tray icon); WPF has no built-in one. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>ChatFerry.App</RootNamespace>
+    <AssemblyName>ChatFerry</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <!-- Implicit usings are disabled here on purpose: with both WPF and WinForms
+         enabled, their implicit namespaces collide (Application, MessageBox, Button,
+         ComboBox ... all exist in both), so every file states exactly what it uses. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChatFerry.Core\ChatFerry.Core.csproj" />
+    <ProjectReference Include="..\ChatFerry.Bridges\ChatFerry.Bridges.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,15 @@
+# Build output
+bin/
+obj/
+
+# Local build caches used by build.ps1
+.dotnethome/
+.nuget/
+.appdata/
+
+# Logs produced while debugging a build
+*.log
+
+# Python
+__pycache__/
+*.pyc

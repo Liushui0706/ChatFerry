@@ -1,0 +1,19 @@
+<Project>
+
+  <!-- Shared build settings for every project in the ChatFerry solution. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningsAsErrors>CS8600;CS8602;CS8603;CS8618;CS8625</WarningsAsErrors>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <NeutralLanguage>zh-CN</NeutralLanguage>
+    <Version>1.0.0</Version>
+    <Product>ChatFerry</Product>
+    <Company>ChatFerry</Company>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+</Project>
