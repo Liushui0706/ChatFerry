@@ -21,12 +21,14 @@ Usage
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import mimetypes
 import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -153,37 +155,69 @@ def api(
             return exc.code, {"message": body}
 
 
-def upload_asset(upload_url_template: str, token: str, asset_path: str, name: str) -> Any:
-    """Uploads one file to a release. The template contains a {?name,label} URI template."""
+def upload_asset(upload_url_template: str, token: str, asset_path: str, name: str, attempts: int = 3) -> Any:
+    """Uploads one file to a release, streaming it with an explicit Content-Length.
+
+    The template contains a ``{?name,label}`` URI template. Streaming matters here: the package
+    is ~70 MB, and reading it into one bytes object both wastes memory and makes an interrupted
+    upload impossible to retry cheaply. GitHub's upload endpoint wants a Content-Length (chunked
+    encoding is not accepted), so the size is sent explicitly and the body written in blocks.
+    """
     base = upload_url_template.split("{")[0]
     url = base + "?" + urllib.parse.urlencode({"name": name})
 
+    parsed = urllib.parse.urlparse(url)
     size = os.path.getsize(asset_path)
     guessed = mimetypes.guess_type(asset_path)[0] or "application/octet-stream"
 
-    log(f"   uploading {name} ({size / 1048576:.1f} MB)…")
+    last_error: Optional[BaseException] = None
 
-    with open(asset_path, "rb") as fh:
-        payload = fh.read()
+    for attempt in range(1, attempts + 1):
+        log(f"   uploading {name} ({size / 1048576:.1f} MB, attempt {attempt}/{attempts})…")
 
-    request = urllib.request.Request(
-        url,
-        data=payload,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "ChatFerry-release-script",
-            "Content-Type": guessed,
-        },
-    )
+        connection = http.client.HTTPSConnection(parsed.hostname, parsed.netloc and 443 or 443, timeout=1800)
 
-    try:
-        with urllib.request.urlopen(request, timeout=1800) as response:
-            return json.loads(response.read())
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"asset upload failed ({exc.code}): {exc.read().decode('utf-8', 'replace')}")
+        try:
+            connection.putrequest("POST", parsed.path + ("?" + parsed.query if parsed.query else ""))
+            connection.putheader("Authorization", f"Bearer {token}")
+            connection.putheader("Accept", "application/vnd.github+json")
+            connection.putheader("X-GitHub-Api-Version", "2022-11-28")
+            connection.putheader("User-Agent", "ChatFerry-release-script")
+            connection.putheader("Content-Type", guessed)
+            connection.putheader("Content-Length", str(size))
+            connection.endheaders()
+
+            with open(asset_path, "rb") as fh:
+                while True:
+                    block = fh.read(1024 * 1024)
+                    if not block:
+                        break
+                    connection.send(block)
+
+            response = connection.getresponse()
+            body = response.read().decode("utf-8", "replace")
+
+            if response.status in (200, 201):
+                log("   upload complete")
+                return json.loads(body)
+
+            raise RuntimeError(f"asset upload failed ({response.status}): {body}")
+
+        except RuntimeError:
+            raise
+        except Exception as exc:  # noqa: BLE001 — network errors are worth retrying
+            last_error = exc
+            log(f"   attempt {attempt} failed: {exc}")
+
+            if attempt < attempts:
+                time.sleep(5 * attempt)
+        finally:
+            try:
+                connection.close()
+            except OSError:
+                pass
+
+    raise RuntimeError(f"asset upload failed after {attempts} attempts: {last_error}")
 
 
 # ---------------------------------------------------------------------------
