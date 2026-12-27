@@ -68,7 +68,7 @@ VERSION = "1.0"
 DEFAULT_HOST = "127.0.0.1"      # HTTP bind address
 DEFAULT_PORT = 10089            # HTTP bind port
 DEFAULT_WCF_HOST = "127.0.0.1"  # wcferry (WeChatFerry) address
-DEFAULT_WCF_PORT = 10086        # wcferry (WeChatFerry) port
+DEFAULT_WCF_PORT = 10090        # wcferry (WeChatFerry) port
 
 RING_BUFFER_MAX = 1000          # messages kept per session
 DEFAULT_MESSAGE_LIMIT = 200     # default value of /messages?limit=

@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.Win32;
 
 namespace ChatFerry.Core.Autostart;
@@ -72,8 +71,12 @@ public static class AutoStartManager
 
             // Launched as "dotnet ChatFerry.dll": we must register the same shape or Windows would
             // start the .NET host with no entry point.
-            var entry = Assembly.GetEntryAssembly()?.Location;
-            if (!string.IsNullOrWhiteSpace(entry) && File.Exists(entry))
+            //
+            // The entry assembly's Location is empty inside a single-file bundle, so the path is
+            // derived from the base directory instead — that is correct both for a normal
+            // framework-dependent build and for `dotnet run`, and it needs no reflection.
+            var entry = Path.Combine(AppContext.BaseDirectory, "ChatFerry.dll");
+            if (File.Exists(entry))
             {
                 return (processPath!, $"\"{entry}\"");
             }

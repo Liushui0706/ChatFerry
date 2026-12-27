@@ -1,11 +1,27 @@
-# Build output
+# Build output (match at any depth — bin/ and obj/ appear under every project)
 bin/
 obj/
 
+# Everything below is anchored with a leading slash so it only applies at the repository root.
+# Without the slash, "runtime/" would also match src/ChatFerry.Core/Runtime/ on a
+# case-insensitive filesystem and silently drop the runtime-supervisor sources from the repo.
+/artifacts/
+
 # Local build caches used by build.ps1
-.dotnethome/
-.nuget/
-.appdata/
+/.dotnethome/
+/.nuget/
+/.appdata/
+/.cache/
+
+# Assembled third-party runtimes. These are binaries (NapCat + wcferry, ~25 MB) that are
+# reproduced by tools/fetch_runtimes.py and shipped as a Release asset rather than committed.
+# NOTE: anchored on purpose — see the comment above.
+/runtime/
+
+# Scratch files from probing download endpoints
+/.probe/
+/.probe_assets.py
+/.smoke/
 
 # Logs produced while debugging a build
 *.log

@@ -33,6 +33,46 @@ public sealed class AppSettings
     /// <summary>Use the offline mock bridge instead of real clients (for trying the UI out).</summary>
     public bool UseMockBridge { get; set; }
 
+    // --- Bundled frameworks --------------------------------------------
+
+    /// <summary>Launch the bundled NapCat / wcferry frameworks when the app starts.</summary>
+    public bool AutoStartRuntimes { get; set; } = true;
+
+    /// <summary>Start the WeChat side (wcferry injector + HTTP shim).</summary>
+    public bool StartWeChatRuntime { get; set; } = true;
+
+    /// <summary>Start NapCat so the QQ side becomes reachable.</summary>
+    public bool StartNapCatRuntime { get; set; } = true;
+
+    /// <summary>
+    /// wcferry RPC port. wcferry also binds <c>port + 1</c> for its message stream, so pick a pair
+    /// of free ports — 10086/10087 collide on machines where 10087 is already taken.
+    /// </summary>
+    public int WcfRpcPort { get; set; } = 10090;
+
+    /// <summary>Override for QQNT's <c>QQ.exe</c>; empty means look it up in the registry.</summary>
+    public string QqExecutablePath { get; set; } = "";
+
+    /// <summary>QQ number for NapCat quick login; empty means log in by QR code.</summary>
+    public string NapCatQuickLoginUin { get; set; } = "";
+
+    /// <summary>Override for the Python interpreter; empty means use the one on <c>PATH</c>.</summary>
+    public string PythonExecutablePath { get; set; } = "";
+
+    /// <summary>
+    /// The port the HTTP shim listens on, derived from <see cref="WeChatBridgeBaseUrl"/> so there is
+    /// only one place to change it.
+    /// </summary>
+    public int ResolveBridgePort()
+    {
+        if (Uri.TryCreate(WeChatBridgeBaseUrl, UriKind.Absolute, out var uri) && uri.Port > 0)
+        {
+            return uri.Port;
+        }
+
+        return 10089;
+    }
+
     // --- Forwarding ----------------------------------------------------
 
     /// <summary>
@@ -57,6 +97,7 @@ public sealed class AppSettings
     public void Normalize()
     {
         MessageFetchLimit = Math.Clamp(MessageFetchLimit, 10, 2000);
+        WcfRpcPort = Math.Clamp(WcfRpcPort, 1024, 65534);
 
         if (string.IsNullOrWhiteSpace(QQOneBotBaseUrl))
         {
@@ -72,6 +113,9 @@ public sealed class AppSettings
         WeChatBridgeBaseUrl = WeChatBridgeBaseUrl.Trim().TrimEnd('/');
         QQOneBotAccessToken = QQOneBotAccessToken.Trim();
         ForwardTitle = (ForwardTitle ?? "").Trim();
+        QqExecutablePath = (QqExecutablePath ?? "").Trim();
+        NapCatQuickLoginUin = (NapCatQuickLoginUin ?? "").Trim();
+        PythonExecutablePath = (PythonExecutablePath ?? "").Trim();
     }
 
     public AppSettings Clone() => (AppSettings)MemberwiseClone();

@@ -35,6 +35,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Compress-Archive reports progress through the console; in a non-interactive host (CI, a
+# sandboxed shell, a redirected stream) that can fail with 'Access is denied while reading the
+# console output buffer' and abort the pack. Suppressing progress avoids it entirely.
+$ProgressPreference = 'SilentlyContinue'
+
 $root = $PSScriptRoot
 $config = if ($Release) { 'Release' } else { 'Debug' }
 
@@ -83,7 +88,57 @@ if ($Publish) {
         throw "Publish failed with exit code $LASTEXITCODE"
     }
 
-    Write-Host "Published to $outDir" -ForegroundColor Green
+    # --- assemble the release folder ------------------------------------
+    # The app finds its bundled frameworks in a "runtime" folder next to the executable,
+    # so the package must keep them side by side.
+    $version = '1.0.0'
+    $packageName = "ChatFerry-$version-win-x64"
+    $packageDir = Join-Path $root "artifacts\$packageName"
+    $zipPath = Join-Path $root "artifacts\$packageName.zip"
+
+    $runtimeDir = Join-Path $root 'runtime'
+    if (-not (Test-Path $runtimeDir)) {
+        throw "runtime/ is missing. Run: python tools\fetch_runtimes.py --napcat-source E:\NapCat.Shell"
+    }
+
+    Write-Host ''
+    Write-Host "==> Assembling $packageName" -ForegroundColor Cyan
+
+    if (Test-Path $packageDir) { Remove-Item $packageDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $packageDir | Out-Null
+
+    # Only the exe: the .pdb files are build-time noise for an end-user package.
+    Copy-Item (Join-Path $outDir 'ChatFerry.exe') $packageDir
+    Copy-Item $runtimeDir (Join-Path $packageDir 'runtime') -Recurse
+
+    foreach ($doc in 'README.md', 'LICENSE', 'QUICKSTART.txt') {
+        $src = Join-Path $root $doc
+        if (Test-Path $src) { Copy-Item $src $packageDir }
+    }
+
+    if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+
+    # ZipFile.CreateFromDirectory rather than Compress-Archive: the cmdlet reports progress via
+    # the console and has been observed to return without error yet leave no file behind in
+    # non-interactive hosts. This throws on failure, so a silent gap is impossible.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    try {
+        [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $packageDir,
+            $zipPath,
+            [System.IO.Compression.CompressionLevel]::Optimal,
+            $true)
+    }
+    catch {
+        throw "Failed to create $zipPath : $($_.Exception.Message)"
+    }
+
+    if (-not (Test-Path $zipPath)) {
+        throw "Packaging finished but $zipPath was not created."
+    }
+
+    $zipMb = (Get-Item $zipPath).Length / 1MB
+    Write-Host ("    package: {0} ({1:N1} MB)" -f $zipPath, $zipMb) -ForegroundColor Green
 }
 
 Write-Host ''

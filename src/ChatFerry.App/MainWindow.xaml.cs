@@ -4,6 +4,7 @@ using System.Windows;
 using ChatFerry.App.Services;
 using ChatFerry.App.ViewModels;
 using ChatFerry.Core.Autostart;
+using ChatFerry.Core.Runtime;
 using ChatFerry.Core.Settings;
 
 namespace ChatFerry.App;
@@ -17,18 +18,20 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly SettingsStore _store;
     private readonly TrayService _tray;
+    private readonly RuntimeSupervisor _runtime;
     private readonly AppSettings _initialSettings;
 
     private bool _forceClose;
     private SettingsWindow? _settingsWindow;
 
-    public MainWindow(SettingsStore store, AppSettings settings, TrayService tray)
+    public MainWindow(SettingsStore store, AppSettings settings, TrayService tray, RuntimeSupervisor runtime)
     {
         InitializeComponent();
 
         _store = store;
         _initialSettings = settings;
         _tray = tray;
+        _runtime = runtime;
 
         _viewModel = new MainViewModel(store, settings)
         {
@@ -68,7 +71,7 @@ public partial class MainWindow : Window
         var current = _viewModel.Settings.Clone();
         current.AutoStart = AutoStartManager.IsEnabled();
 
-        _settingsWindow = new SettingsWindow(current) { Owner = this };
+        _settingsWindow = new SettingsWindow(current, _runtime) { Owner = this };
 
         try
         {

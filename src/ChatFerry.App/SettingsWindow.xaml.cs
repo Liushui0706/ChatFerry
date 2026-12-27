@@ -1,6 +1,7 @@
 using System.Windows;
 using ChatFerry.App.ViewModels;
 using ChatFerry.Core.Autostart;
+using ChatFerry.Core.Runtime;
 using ChatFerry.Core.Settings;
 
 namespace ChatFerry.App;
@@ -13,11 +14,11 @@ public partial class SettingsWindow : Window
 {
     private readonly SettingsViewModel _viewModel;
 
-    public SettingsWindow(AppSettings current)
+    public SettingsWindow(AppSettings current, RuntimeSupervisor runtime)
     {
         InitializeComponent();
 
-        _viewModel = new SettingsViewModel(current);
+        _viewModel = new SettingsViewModel(current, runtime);
         DataContext = _viewModel;
     }
 

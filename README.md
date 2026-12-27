@@ -75,6 +75,70 @@ python tools\wcferry_http_bridge.py --port 10099 --debug
 
 ---
 
+## 内置框架（NapCat + wcferry）
+
+**应用本体已经包含这两个框架**，放在可执行文件旁边的 `runtime/` 目录里，程序启动时会自动拉起它们。
+
+```
+ChatFerry.exe
+runtime/
+├─ napcat/        NapCat.Shell（注入 QQNT）
+├─ wcferry/       wcferry 包（wcf.exe + sdk.dll + spy.dll + Python 客户端）
+├─ bridge/        wcferry_http_bridge.py（本仓库的本地 HTTP 桥接）
+└─ manifest.json  来源 / 版本清单
+```
+
+启动顺序由应用自己编排：
+
+1. **wcferry** — 运行 `wcf.exe start <端口>`（默认 10090）。它会注入微信并把 RPC 交给微信进程后**退出**，
+   所以「是否启动成功」以 **端口是否真的在监听** 判定，而不是看进程在不在。
+2. **HTTP 桥接** — 用 Python 启动 `wcferry_http_bridge.py --port 10089 --wcf-port 10090`，常驻进程。
+3. **NapCat** — 从注册表找到 QQNT 的 `QQ.exe`，写好 `loadNapCat.js`，设置 NapCat 需要的五个环境变量，
+   再运行 `NapCatWinBootMain.exe "<QQ.exe>" "NapCatWinBootHook.dll"`（可选 `-q <QQ号>` 快速登录）。
+
+「设置 → 内置框架」里能看到三个组件各自的实时状态（运行中 / 未启动 / 启动失败 + 原因），
+并可单独点「启动全部 / 停止 / 刷新状态」。启动失败原因同时会通过托盘气泡提示。
+
+### 框架从哪来
+
+| 组件 | 来源 | 说明 |
+|---|---|---|
+| **wcferry** | 官方 PyPI wheel（`wcferry 39.6.0.0`，MIT） | 脚本自动下载，只取出运行所需文件 |
+| **NapCat** | **你本地 `E:\NapCat.Shell`** | NapCat 上游仓库 `NapNeko/NapCatQQ` 已被删空（README 只剩「到这里告一段落」），因此**不从任何第三方镜像获取**，改用你本机已有的这份 |
+| **bridge** | 本仓库 | 即 `tools/wcferry_http_bridge.py` |
+
+`runtime/` 里的二进制**不进 git 仓库**（体积大、且是第三方产物），只被打进 Release 的发布包。
+需要重建时：
+
+```powershell
+python tools\fetch_runtimes.py --napcat-source E:\NapCat.Shell
+```
+
+脚本会自动裁掉 NapCat 里 68.7 MB 的 Linux/macOS 原生插件（Windows 上永远加载不到），
+`runtime/` 从 90.6 MB 压到 25.0 MB。
+
+### 前置条件（应用无法替你完成）
+
+1. **微信必须是 3.9.12.51** —— wcferry 只兼容这个版本，且需**已登录**。官方安装包：
+   <https://github.com/lich0821/WeChatFerry/releases/download/v39.5.2/WeChatSetup-3.9.12.51.exe>
+   （**未**打进发布包，避免包体到 400 MB+）。
+2. **QQNT 必须已安装** —— NapCat 是注入 QQNT 运行，不是独立进程。应用会从注册表自动找 `QQ.exe`，
+   找不到时在设置里手动填。**NapCat 注入 QQNT 通常需要管理员权限**，非管理员时会明确提示。
+   NapCat 起来之后，还需要在 **NapCat WebUI 里新增一个 OneBot 11 HTTP 服务器**（`127.0.0.1:3000`），
+   QQ 侧才真正可用 —— 否则 NapCat 本身在跑，但 OneBot 端口不监听，状态里会如实这么写。
+   随包**不带任何 NapCat 配置**：`config/` 里的文件名带账号、且 `webui.json` 含 WebUI token，
+   属于个人凭据，不应随包分发，NapCat 首次运行会自己生成。
+3. **桥接需要本机 Python 3.9+**（`python` 或 `py` 在 PATH 中）以及
+   `pip install protobuf pynng requests`（wcferry Python 客户端的依赖，未随包提供）。
+
+### 端口占用（重要）
+
+`wcf.exe` 会同时占用 `RPC 端口` **和** `RPC 端口 + 1`（后者用于消息流）。默认 10090/10091，
+刻意避开 10086/10087 —— 因为本机 **10087 被其它程序占用**，用默认值会导致消息流绑不上。
+检测到 `端口+1` 冲突时，状态里会直接写明冲突端口。
+
+---
+
 ## 开机自启
 
 设置窗口 → 「启动」分区：
@@ -163,12 +227,13 @@ ChatFerry/
 ├─ ChatFerry.sln
 ├─ build.ps1                      构建 / 测试 / 发布脚本
 ├─ src/
-│  ├─ ChatFerry.Core/             领域模型与格式转换（无 UI、无网络）
+│  ├─ ChatFerry.Core/             领域模型、格式转换、框架编排（无 UI、无网络）
 │  │  ├─ Models/                  ChatMessage, PackedRecord, ForwardOptions…
 │  │  ├─ WeChat/                  WeChatMergeForwardXml（type 19 读写）
 │  │  ├─ QQ/                      QQForwardNodes, OneBotSegments
 │  │  ├─ Packing/                 RecordPacker, RecordSummary
 │  │  ├─ Conversion/              RecordConverter（跨应用 + 身份继承）
+│  │  ├─ Runtime/                 RuntimeSupervisor, NapCatLaunchPlan, QqInstallLocator
 │  │  ├─ Settings/                AppSettings, SettingsStore
 │  │  ├─ Autostart/               AutoStartManager（注册表 Run 值）
 │  │  └─ Serialization/           JsonDefaults
@@ -179,12 +244,16 @@ ChatFerry/
 │  │  └─ BridgeFactory.cs
 │  └─ ChatFerry.App/              WPF 界面
 │     ├─ MainWindow.xaml          三栏主窗口
-│     ├─ SettingsWindow.xaml      设置（含开机自启）
-│     ├─ ViewModels/              MainViewModel, SettingsViewModel…
+│     ├─ SettingsWindow.xaml      设置（开机自启 / 内置框架 / 桥接）
+│     ├─ ViewModels/              MainViewModel, SettingsViewModel, RuntimeRowVm…
 │     ├─ Services/TrayService.cs  托盘图标
 │     └─ Infrastructure/          ObservableObject, RelayCommand, Avatar
-├─ tests/ChatFerry.Tests/         手写微型测试框架（35 项，无 NuGet）
-└─ tools/wcferry_http_bridge.py   微信本地 HTTP 桥接（纯标准库）
+├─ tests/ChatFerry.Tests/         手写微型测试框架（52 项，无 NuGet）
+├─ tools/
+│  ├─ wcferry_http_bridge.py      微信本地 HTTP 桥接（纯标准库）
+│  └─ fetch_runtimes.py           组装 runtime/（下载 wcferry + 拷贝 NapCat）
+└─ runtime/                       内置框架（不进 git，随 Release 发布）
+   ├─ napcat/  wcferry/  bridge/  manifest.json
 ```
 
 分层原则：`Core` 不引用 `Bridges`，`Bridges` 不引用 `App`；界面是薄壳，行为都在 ViewModel 里。
@@ -210,7 +279,7 @@ tests\ChatFerry.Tests\bin\Debug\net10.0-windows\ChatFerry.Tests.exe
 > `_GenerateRestoreProjectPathWalk` 失败且不报任何错误，单节点则完全正常。`build.ps1`
 > 因此固定传 `-m:1`。
 
-测试覆盖（35 项，全部零外部依赖）：
+测试覆盖（52 项，全部零外部依赖）：
 
 - 微信 XML / QQ node 的双向读写、CDATA 终止符、真实畸形载荷、旧式 `<content>` 回退
 - 跨应用转换（微信 → QQ、QQ → 微信）与身份继承 / 保留
@@ -219,15 +288,20 @@ tests\ChatFerry.Tests\bin\Debug\net10.0-windows\ChatFerry.Tests.exe
 - 模拟桥接端到端
 - 设置读写（含缺失 / 损坏文件）、`Normalize` 钳制
 - 开机自启的命令行拼装与**真实注册表往返**（测试结束会恢复原有状态）
+- 内置框架：`runtime/` 路径解析、NapCat 启动方案（环境变量 / 参数 / 加载脚本 / 无 BOM）、
+  监管器状态机、真实 TCP 端口探测
 
-另有两个**可选**的实机联调检查（`--live`），需要桥接脚本正在运行：
+另有两组**可选**的实机检查：
 
 ```powershell
-python tools\wcferry_http_bridge.py --port 10089
+# 需要桥接脚本正在运行，验证 .NET 与 Python 两侧对 HTTP 契约理解一致
 tests\ChatFerry.Tests\bin\Debug\net10.0-windows\ChatFerry.Tests.exe --live
+
+# 真的拉起内置框架（桥接 + wcferry），验证能起来并真的监听端口
+tests\ChatFerry.Tests\bin\Debug\net10.0-windows\ChatFerry.Tests.exe --runtime
 ```
 
-它们验证 .NET 与 Python 两侧对 HTTP 契约的理解一致（而不是各自对桩数据自说自话）。
+`--runtime` 里**不会启动 QQNT**：测试不应当在开发机上弹出一个 QQ。NapCat 只走纯规划路径的断言。
 
 ---
 
@@ -238,6 +312,11 @@ tests\ChatFerry.Tests\bin\Debug\net10.0-windows\ChatFerry.Tests.exe --live
 | 启动 | 开机自动启动 | 关 |
 | 启动 | 启动后最小化到通知区域 | 开 |
 | 启动 | 关闭窗口时最小化到通知区域 | 开 |
+| 内置框架 | 程序启动时自动启动内置框架 | 开 |
+| 内置框架 | 启动微信侧（wcferry + 桥接） | 开 |
+| 内置框架 | 启动 NapCat（QQ） | 开 |
+| 内置框架 | wcferry RPC 端口（另占 端口+1） | 10090 |
+| 内置框架 | QQ.exe 路径 / 快速登录 QQ 号 / Python 路径 | 空（自动检测） |
 | 桥接 | 使用模拟桥接（离线演示） | 关 |
 | 桥接 | QQ OneBot 地址 / Access Token | `http://127.0.0.1:3000` / 空 |
 | 桥接 | 微信桥接地址 | `http://127.0.0.1:10089` |
